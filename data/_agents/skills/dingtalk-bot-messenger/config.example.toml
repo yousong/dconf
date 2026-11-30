@@ -3,9 +3,15 @@
 # Copy this file to config.toml (same directory) and fill in real values.
 # config.toml is gitignored so secrets stay out of version control.
 #
+# `default` is the bot used when no --bot is given; it must match one of the
+# bot names below. Remove it to force an explicit --bot (unless only one bot
+# is defined, which is then auto-picked).
+#
 # Each [[bots]] entry needs a name and webhook. `secret` is OPTIONAL — set it
 # only when the robot has "加签 / signing" enabled in DingTalk; omit it for
 # keyword / IP-allowlist robots (the script then POSTs the plain webhook).
+
+default = "dev"
 
 [[bots]]
 name    = "dev"

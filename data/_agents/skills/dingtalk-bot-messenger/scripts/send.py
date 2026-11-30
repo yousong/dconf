@@ -44,6 +44,12 @@ def get_bots(config):
     return result
 
 
+def get_default(config):
+    """Name of the bot to use when --bot is not given (top-level `default`)."""
+    val = config.get("default") if isinstance(config, dict) else None
+    return str(val) if val else None
+
+
 # --------------------------------------------------------------------------- #
 # DingTalk request
 # --------------------------------------------------------------------------- #
@@ -71,32 +77,42 @@ def post(url, payload):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def resolve_bot(args, bots):
-    """Return (name, webhook, secret) honouring explicit overrides."""
+def resolve_bot(args, bots, default=None):
+    """Return (name, webhook, secret).
+
+    Precedence: explicit --webhook > --bot > config 'default' > lone bot.
+    """
     if args.webhook:
         return args.bot or "(adhoc)", args.webhook, args.secret
 
     if not bots:
         sys.exit(f"no bots configured in {args.config}; copy config.example.toml")
 
+    def find(name):
+        return next((b for n, b in bots.items() if n.lower() == name.lower()), None)
+
     if args.bot:
-        want = args.bot.lower()
-        hit = next((b for n, b in bots.items() if n.lower() == want), None)
+        hit = find(args.bot)
+        if hit is None:
+            sys.exit(f"bot {args.bot!r} not found; available: " + ", ".join(sorted(bots)))
+    elif default:
+        hit = find(default)
         if hit is None:
             sys.exit(
-                f"bot {args.bot!r} not found; available: "
+                f"default bot {default!r} not found; available: "
                 + ", ".join(sorted(bots))
             )
-        name = hit["name"]
     elif len(bots) == 1:
         hit = next(iter(bots.values()))
-        name = hit["name"]
     else:
         sys.exit(
-            "multiple bots configured, pass --bot NAME; available: "
+            "no bot selected; pass --bot NAME or set default = \"NAME\" in "
+            + args.config
+            + "; available: "
             + ", ".join(sorted(bots))
         )
 
+    name = hit["name"]
     webhook = hit.get("webhook")
     if not webhook:
         sys.exit(f"bot {name!r} has no webhook set")
@@ -135,20 +151,24 @@ def main():
     args = parser.parse_args()
 
     bots = {}
+    default = None
     if not args.webhook:
         if not os.path.isfile(args.config):
             sys.exit(
                 f"config not found: {args.config}\n"
                 f"hint: cp {EXAMPLE_CONFIG} {args.config}"
             )
-        bots = get_bots(load_config(args.config))
+        config = load_config(args.config)
+        bots = get_bots(config)
+        default = get_default(config)
 
     if args.list:
         if not bots:
             print("(no bots configured)")
         for name in sorted(bots):
             has_secret = "yes" if bots[name].get("secret") else "no"
-            print(f"{name}\tsecret={has_secret}")
+            tag = "\tdefault" if default and name.lower() == default.lower() else ""
+            print(f"{name}\tsecret={has_secret}{tag}")
         return
 
     if args.text == "-" or args.text is None:
@@ -158,7 +178,7 @@ def main():
     if not text:
         sys.exit("empty message text")
 
-    name, webhook, secret = resolve_bot(args, bots)
+    name, webhook, secret = resolve_bot(args, bots, default)
     url = signed_url(webhook, secret)
     payload = build_payload(text)
 

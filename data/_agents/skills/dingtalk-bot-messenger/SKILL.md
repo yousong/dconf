@@ -33,10 +33,13 @@ cp "$SKILL_DIR/config.example.toml" "$SKILL_DIR/config.toml"
 $EDITOR "$SKILL_DIR/config.toml"
 ```
 
-Format — one `[[bots]]` table per robot. `name` and `webhook` are required;
-`secret` is only needed when the robot uses the "加签 / sign" security setting:
+Format — one `[[bots]]` table per robot (`name` + `webhook` required; `secret`
+only when the robot uses "加签 / sign"). An optional top-level `default` names
+the bot used when no `--bot` is given:
 
 ```toml
+default = "dev"          # used when --bot is omitted
+
 [[bots]]
 name    = "dev"
 webhook = "https://oapi.dingtalk.com/robot/send?access_token=xxxx"
@@ -53,27 +56,35 @@ commit real webhook tokens.
 
 ## Send a message
 
-When the user says something like "通过 dingtalk 机器人 dev 发一条：构建通过":
+When the user names a robot ("通过 dingtalk 机器人 dev 发一条：构建通过"):
 
 ```bash
 python3 "$SKILL_DIR/scripts/send.py" --bot dev --text "构建通过"
 ```
 
+When they don't name one ("发条钉钉通知：xxx"), omit `--bot` — the config
+`default` is used (or the lone bot if only one is defined):
+
+```bash
+python3 "$SKILL_DIR/scripts/send.py" --text "构建通过"
+```
+
 Common invocations:
 
 ```bash
-send.py --list                         # show configured bot names
+send.py --list                         # show bot names (default is tagged)
 send.py --bot dev --text "hi"          # send to a named bot
+send.py --text "hi"                    # no --bot => config default (or lone bot)
 echo "result" | send.py --bot ops      # message from stdin
-send.py --text "hi"                    # only one bot configured -> auto pick
-send.py --bot dev --text "hi" --dry-run  # show url+payload, do not send
+send.py --text "hi" --dry-run          # show url+payload, do not send
 send.py -w "$WEBHOOK" -s "$SECRET" -t "hi"  # ad-hoc, ignore config
 ```
 
 Key flags: `-b/--bot` name · `-t/--text` message (`-` or omitted ⇒ stdin) ·
 `-w/--webhook` / `-s/--secret` overrides · `-c/--config` path · `--list` ·
-`--dry-run`. Env vars `DINGTALK_BOT` and `DINGTALK_CONFIG` are also honoured.
-On success it prints `sent via <name>` and exits 0; non-zero + message on error.
+`--dry-run`. Bot selection precedence: `--bot` › config `default` › the only bot.
+Env vars `DINGTALK_BOT` and `DINGTALK_CONFIG` are also honoured. On success it
+prints `sent via <name>` and exits 0; non-zero + message on error.
 
 ## curl fallback (no signing)
 
