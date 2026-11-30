@@ -1,0 +1,2 @@
+# Real bot config with webhook tokens / signing secrets — keep out of git.
+config.toml

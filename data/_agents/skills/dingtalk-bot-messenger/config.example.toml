@@ -1,0 +1,18 @@
+# DingTalk bot config for the dingtalk-bot-messenger skill.
+#
+# Copy this file to config.toml (same directory) and fill in real values.
+# config.toml is gitignored so secrets stay out of version control.
+#
+# Each [[bots]] entry needs a name and webhook. `secret` is OPTIONAL — set it
+# only when the robot has "加签 / signing" enabled in DingTalk; omit it for
+# keyword / IP-allowlist robots (the script then POSTs the plain webhook).
+
+[[bots]]
+name    = "dev"
+webhook = "https://oapi.dingtalk.com/robot/send?access_token=REPLACE_ME"
+secret  = "SEC_REPLACE_ME"
+
+[[bots]]
+name    = "ops"
+webhook = "https://oapi.dingtalk.com/robot/send?access_token=REPLACE_ME"
+# no secret => unsigned (keyword/IP) robot
