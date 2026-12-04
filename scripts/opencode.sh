@@ -11,6 +11,10 @@ config() {
 		mkdir -p "$o_homedir/.config/opencode/_instructions"
 		cp -a "$DATA_DIR/opencode/_instructions/." "$o_homedir/.config/opencode/_instructions/"
 	fi
+	if [ -d "$DATA_DIR/opencode/plugins" ]; then
+		mkdir -p "$o_homedir/.config/opencode/plugins"
+		cp -a "$DATA_DIR/opencode/plugins/." "$o_homedir/.config/opencode/plugins/"
+	fi
 }
 
 collect() {
@@ -20,5 +24,9 @@ collect() {
 	if [ -d "$o_homedir/.config/opencode/_instructions" ]; then
 		mkdir -p "$DATA_DIR/opencode/_instructions"
 		cp -a "$o_homedir/.config/opencode/_instructions/." "$DATA_DIR/opencode/_instructions/"
+	fi
+	if [ -d "$o_homedir/.config/opencode/plugins" ]; then
+		mkdir -p "$DATA_DIR/opencode/plugins"
+		cp -a "$o_homedir/.config/opencode/plugins/." "$DATA_DIR/opencode/plugins/"
 	fi
 }
