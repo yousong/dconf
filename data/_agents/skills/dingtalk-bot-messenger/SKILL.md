@@ -8,9 +8,10 @@ description: >-
 
 # DingTalk Bot Messenger
 
-Send a text message to a DingTalk group through a custom robot webhook. Self
-contained: a stdlib-only Python script plus a small TOML config. The robot
-(webhook + optional signing secret) is looked up by name from the config.
+Send a text or markdown message to a DingTalk group through a custom robot
+webhook. Self contained: a stdlib-only Python script plus a small TOML config.
+The robot (webhook + optional signing secret) is looked up by name from the
+config.
 
 ## Layout
 
@@ -78,11 +79,17 @@ send.py --text "hi"                    # no --bot => config default (or lone bot
 echo "result" | send.py --bot ops      # message from stdin
 send.py --text "hi" --dry-run          # show url+payload, do not send
 send.py -w "$WEBHOOK" -s "$SECRET" -t "hi"  # ad-hoc, ignore config
+send.py --bot dev --markdown --title "Deploy" --text $'### ok\n- **db**: migrated'
+send.py --bot ops --text "check" --at-mobile 138xxxx --at-user alice,bob
+send.py --bot ops --markdown --text "停机维护" --at-all
 ```
 
 Key flags: `-b/--bot` name · `-t/--text` message (`-` or omitted ⇒ stdin) ·
-`-w/--webhook` / `-s/--secret` overrides · `-c/--config` path · `--list` ·
-`--dry-run`. Bot selection precedence: `--bot` › config `default` › the only bot.
+`-M/--markdown` send as markdown · `--title` markdown title (default: first
+line) · `--at-mobile` / `--at-user` (repeatable or comma-separated) ·
+`--at-all` · `-w/--webhook` / `-s/--secret` overrides · `-c/--config` path ·
+`--list` · `--dry-run`. Bot selection precedence: `--bot` › config `default` ›
+the only bot.
 Env vars `DINGTALK_BOT` and `DINGTALK_CONFIG` are also honoured. On success it
 prints `sent via <name>` and exits 0; non-zero + message on error.
 
@@ -96,13 +103,31 @@ curl -sS -X POST "$WEBHOOK" -H 'Content-Type: application/json' \
   -d '{"msgtype":"text","text":{"content":"hello"}}'
 ```
 
+Markdown + @人 via raw JSON (`at` is a sibling of `msgtype`; the `@手机号` /
+`@userId` token must also appear inside the body for the mention to render):
+
+```bash
+curl -sS -X POST "$WEBHOOK" -H 'Content-Type: application/json' -d '{
+  "msgtype": "markdown",
+  "markdown": {"title": "巡检", "text": "### 巡检 @alice\n- cpu **ok**"},
+  "at": {"atUserIds": ["alice"], "isAtAll": false}
+}'
+```
+
 If the robot has 加签 enabled you cannot hand-build `timestamp`/`sign` in
 bash — use `scripts/send.py`, which signs with HMAC-SHA256 for you.
 
 ## Behaviour notes
 
-- Message type is `text` (keep it simple); mention users via `@工号` inside the
-  text only if the bot is configured for it.
+- Message types: `text` (default) and `markdown` (`-M`). Mentions via
+  `--at-mobile/--at-user/--at-all` nest under an `at` object; if an `@手机号` /
+  `@userId` token is missing from the body the script appends it (required by
+  DingTalk for the @ to render). Reference:
+  <https://open.dingtalk.com/document/development/robot-message-type>
+- Markdown supports only a **subset**: headings `#`–`######`, bold, italic,
+  blockquote, links, images by URL (`![](https://…)`), ordered/unordered
+  lists. No code fences / syntax highlighting, no tables — for logs prefer
+  plain `text`.
 - The script checks the DingTalk response `errcode`; a non-zero `errcode` (bad
   sign, keyword mismatch, rate limit) is reported as an error.
 - Only the Python standard library is used, so no `pip install` is needed.

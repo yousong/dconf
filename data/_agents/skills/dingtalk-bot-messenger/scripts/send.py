@@ -4,13 +4,17 @@
 Bots are declared in a TOML file that lives next to the skill
 (`config.toml`, see `config.example.toml`). Each bot has a name, a webhook
 url and an optional signing secret. This script signs the request with
-HMAC-SHA256 when a secret is present, then POSTs a text message.
+HMAC-SHA256 when a secret is present, then POSTs a text or markdown message
+(with optional @-mentions).
 
 Usage examples:
     send.py --list
     send.py --bot dev --text "build passed"
     echo "deployed" | send.py --bot ops
     send.py --webhook https://oapi.dingtalk.com/robot/send?access_token=x --text hi
+    send.py --bot dev --markdown --title "Deploy" --text "### OK\n- **db**: migrated"
+    send.py --bot ops --text "look" --at-mobile 13800000000 --at-user alice,bob
+    send.py --bot ops --markdown --text "@alice please check" --at-all
 """
 import argparse
 import base64
@@ -64,8 +68,55 @@ def signed_url(webhook, secret):
     return f"{webhook}{sep}timestamp={timestamp}&sign={sign}"
 
 
-def build_payload(text):
-    return {"msgtype": "text", "text": {"content": text}}
+def split_csv(values):
+    """Flatten repeatable/comma-separated arg values into a list of tokens."""
+    out = []
+    for value in values or []:
+        out.extend(tok.strip() for tok in value.split(",") if tok.strip())
+    return out
+
+
+def default_title(text, limit=40):
+    """Fallback markdown title: first non-empty line, markdown headings stripped."""
+    for line in text.splitlines():
+        line = line.strip().lstrip("#").strip()
+        if line:
+            return line[:limit] + "…" if len(line) > limit else line
+    return "通知"
+
+
+def build_payload(text, msgtype="text", title=None, at_mobiles=(), at_user_ids=(),
+                  is_at_all=False):
+    """Build the webhook JSON body (see robot-message-type on open.dingtalk.com).
+
+    A mention only takes effect when "@手机号"/"@userId" also appears inside the
+    message body, so append any missing tokens.
+    """
+    at_mobiles = list(at_mobiles)
+    at_user_ids = list(at_user_ids)
+    extra = [f"@{m}" for m in at_mobiles if f"@{m}" not in text]
+    extra += [f"@{u}" for u in at_user_ids if f"@{u}" not in text]
+    if extra:
+        text = text + " " + " ".join(extra)
+
+    if msgtype == "markdown":
+        payload = {
+            "msgtype": "markdown",
+            "markdown": {"title": title or default_title(text), "text": text},
+        }
+    else:
+        payload = {"msgtype": "text", "text": {"content": text}}
+
+    at = {}
+    if at_mobiles:
+        at["atMobiles"] = at_mobiles
+    if at_user_ids:
+        at["atUserIds"] = at_user_ids
+    if is_at_all:
+        at["isAtAll"] = True
+    if at:
+        payload["at"] = at
+    return payload
 
 
 def post(url, payload):
@@ -142,6 +193,29 @@ def main():
         "--text",
         help="message text; '-' or omitted reads from stdin",
     )
+    parser.add_argument(
+        "-M",
+        "--markdown",
+        action="store_true",
+        help="send msgtype=markdown (title + markdown-subset text)",
+    )
+    parser.add_argument(
+        "--title",
+        help="markdown title shown in the session list (default: first line)",
+    )
+    parser.add_argument(
+        "--at-mobile",
+        action="append",
+        metavar="NUM",
+        help="mobile to @, repeatable or comma-separated",
+    )
+    parser.add_argument(
+        "--at-user",
+        action="append",
+        metavar="USERID",
+        help="userId to @, repeatable or comma-separated",
+    )
+    parser.add_argument("--at-all", action="store_true", help="@ everyone")
     parser.add_argument("--list", action="store_true", help="list bot names and exit")
     parser.add_argument(
         "--dry-run",
@@ -179,8 +253,17 @@ def main():
         sys.exit("empty message text")
 
     name, webhook, secret = resolve_bot(args, bots, default)
+    if args.title and not args.markdown:
+        sys.exit("--title requires --markdown")
     url = signed_url(webhook, secret)
-    payload = build_payload(text)
+    payload = build_payload(
+        text,
+        msgtype="markdown" if args.markdown else "text",
+        title=args.title,
+        at_mobiles=split_csv(args.at_mobile),
+        at_user_ids=split_csv(args.at_user),
+        is_at_all=args.at_all,
+    )
 
     if args.dry_run:
         print(f"bot: {name}")
